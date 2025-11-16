@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Guest Chat</title>
+<style>
+  body { font-family: Arial, sans-serif; margin:0; padding:0; background:#1e1e1e; color:#fff; }
+  #login { display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; }
+  #chat { display:none; height:100vh; display:flex; flex-direction:row; }
+  #users { width:200px; border-right:1px solid #555; padding:10px; overflow-y:auto; }
+  #messages { flex:1; display:flex; flex-direction:column; padding:10px; }
+  #messageList { flex:1; overflow-y:auto; border-bottom:1px solid #555; margin-bottom:10px; }
+  #inputArea { display:flex; }
+  #inputArea input { flex:1; padding:10px; border:none; outline:none; }
+  #inputArea button { padding:10px; border:none; background:#4caf50; color:white; cursor:pointer; }
+  .user { cursor:pointer; padding:5px; margin:2px 0; background:#333; border-radius:3px; }
+  .user.selected { background:#4caf50; }
+  .message { margin:2px 0; }
+  .message.you { color:#4caf50; }
+</style>
+</head>
+<body>
+
+<div id="login">
+  <h2>Enter your guest name</h2>
+  <input type="text" id="guestName" placeholder="Guest123"/>
+  <button onclick="login()">Login</button>
+</div>
+
+<div id="chat">
+  <div id="users">
+    <h3>Online Users</h3>
+    <div id="userList"></div>
+  </div>
+  <div id="messages">
+    <div id="messageList"></div>
+    <div id="inputArea">
+      <input type="text" id="messageInput" placeholder="Type a message"/>
+      <button onclick="sendMessage()">Send</button>
+    </div>
+  </div>
+</div>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+
+<script>
+  // --- Firebase config ---
+  const firebaseConfig = {
+  apiKey: "AIzaSyDlKpqqmTSbf3HPQwZ3-kQDDxiWqi75yFI",
+  authDomain: "chat-box-18488.firebaseapp.com",
+  databaseURL: "https://chat-box-18488-default-rtdb.firebaseio.com",
+  projectId: "chat-box-18488",
+  storageBucket: "chat-box-18488.firebasestorage.app",
+  messagingSenderId: "146456867588",
+  appId: "1:146456867588:web:d50a1820c2b9249a5d1651",
+  measurementId: "G-MR980ES05J"
+};
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
+  let guestName = '';
+  let selectedUser = null;
+
+  function login() {
+    guestName = document.getElementById('guestName').value.trim();
+    if (!guestName) { alert("Enter a name"); return; }
+    document.getElementById('login').style.display = 'none';
+    document.getElementById('chat').style.display = 'flex';
+    goOnline();
+    listenUsers();
+  }
+
+  function goOnline() {
+    const userRef = db.ref('users/' + guestName);
+    userRef.set({online:true});
+    userRef.onDisconnect().remove();
+  }
+
+  function listenUsers() {
+    const userListEl = document.getElementById('userList');
+    db.ref('users').on('value', snapshot => {
+      userListEl.innerHTML = '';
+      snapshot.forEach(child => {
+        const name = child.key;
+        if (name === guestName) return;
+        const div = document.createElement('div');
+        div.textContent = name;
+        div.className = 'user' + (selectedUser===name?' selected':'');
+        div.onclick = () => { selectUser(name); };
+        userListEl.appendChild(div);
+      });
+    });
+  }
+
+  function selectUser(name) {
+    selectedUser = name;
+    document.querySelectorAll('.user').forEach(u => {
+      u.classList.toggle('selected', u.textContent===name);
+    });
+    loadMessages();
+  }
+
+  function sendMessage() {
+    const input = document.getElementById('messageInput');
+    const msg = input.value.trim();
+    if (!msg || !selectedUser) return;
+    const messageId = db.ref().child('messages').push().key;
+    const messageData = {
+      from: guestName,
+      to: selectedUser,
+      text: msg,
+      timestamp: Date.now()
+    };
+    db.ref('messages/' + messageId).set(messageData);
+    input.value = '';
+  }
+
+  function loadMessages() {
+    const messageList = document.getElementById('messageList');
+    messageList.innerHTML = '';
+    db.ref('messages').off(); // remove old listeners
+
+    db.ref('messages').on('child_added', snapshot => {
+      const m = snapshot.val();
+      if ((m.from===guestName && m.to===selectedUser) || (m.from===selectedUser && m.to===guestName)) {
+        const div = document.createElement('div');
+        div.textContent = m.from + ": " + m.text;
+        div.className = 'message' + (m.from===guestName?' you':'');
+        messageList.appendChild(div);
+        messageList.scrollTop = messageList.scrollHeight;
+      }
+    });
+  }
+</script>
+
+</body>
+</html>
